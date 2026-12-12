@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#075b45">
+  <title>CashGo Remit | MYR to BDT</title>
+  <style>
+    :root { color-scheme: light; --green:#087653; --dark:#063d30; --muted:#64748b; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; display:grid; place-items:center; padding:22px;
+      font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+      background:linear-gradient(145deg,#e8f5ef,#f7faf8); color:#12231d; }
+    .card { width:min(100%,440px); background:#fff; border-radius:24px; padding:28px;
+      box-shadow:0 18px 55px rgba(4,54,39,.12); text-align:center; }
+    .logo { color:var(--green); font-weight:850; letter-spacing:.08em; font-size:1.15rem; }
+    .route { color:var(--muted); font-size:.82rem; margin-top:6px; letter-spacing:.06em; }
+    .tag { display:inline-block; margin-top:25px; padding:7px 12px; border-radius:999px;
+      background:#e7f6ef; color:var(--green); font-size:.78rem; font-weight:700; }
+    .rate { margin:12px 0 0; font-size:clamp(2.5rem,12vw,4rem); line-height:1.1;
+      letter-spacing:-.05em; font-weight:850; color:var(--dark); }
+    .unit { color:var(--muted); margin-top:8px; }
+    .status { margin:20px auto 0; padding:10px 12px; border-radius:12px;
+      background:#f1f5f9; color:#475569; font-size:.82rem; }
+    .status.error { background:#fff1f2; color:#9f1239; }
+    .status.ok { background:#ecfdf5; color:#166534; }
+    .details { border-top:1px solid #e8edf0; margin-top:22px; padding-top:18px;
+      text-align:left; display:grid; gap:12px; }
+    .line { display:flex; justify-content:space-between; gap:16px; font-size:.9rem; }
+    .line span:first-child { color:var(--muted); }
+    .note { margin-top:22px; font-size:.76rem; color:var(--muted); line-height:1.5; }
+    .contact { display:inline-block; margin-top:18px; padding:12px 18px; border-radius:12px;
+      background:var(--green); color:white; text-decoration:none; font-weight:700; }
+    .foot { margin-top:20px; font-size:.72rem; color:#94a3b8; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="logo">CASHGO REMIT</div>
+    <div class="route">MALAYSIA → BANGLADESH</div>
+
+    <div class="tag">CUSTOMER EXCHANGE RATE</div>
+    <div class="rate" id="customerRate">—</div>
+    <div class="unit">BDT for every 1 MYR</div>
+
+    <div class="status" id="status" role="status" aria-live="polite">
+      Waiting for the CashGo rate connection…
+    </div>
+
+    <section class="details">
+      <div class="line"><span>Currency pair</span><strong>MYR / BDT</strong></div>
+      <div class="line"><span>Customer adjustment</span><strong>−0.10 BDT</strong></div>
+      <div class="line"><span>Rate source</span><strong>CashGo feed</strong></div>
+    </section>
+
+    <p class="note">
+      Rates may change. Please confirm the final rate and any applicable fees
+      with us before making a transfer.
+    </p>
+    <!-- Replace # with your WhatsApp click-to-chat URL, e.g.
+         https://wa.me/60123456789 (country code + number, digits only). -->
+    <a class="contact" id="contactLink" href="#" rel="noopener">Contact us on WhatsApp</a>
+    <div class="foot">CashGo Remit · Customer rate display</div>
+  </main>
+
+  <script>
+    /*
+      SETUP REQUIRED:
+      1) Ask CashGo for an official read-only MYR→BDT rate API/feed for your agent rate.
+      2) Put its public endpoint URL below.
+      3) Set RATE_PATH to the JSON field containing the numeric MYR→BDT rate.
+      Example JSON response: { "rate": 31.50 }
+      Then RATE_PATH = ["rate"].
+
+      Do not put your CashGo password, session cookie, or private API key in this file.
+      A browser page is public, so anything placed here can be seen by visitors.
+    */
+    const CASHGO_RATE_API_URL = "PASTE_OFFICIAL_CASHGO_RATE_API_URL_HERE";
+    const RATE_PATH = ["rate"]; // Change this to match CashGo's documented JSON response.
+    const DEDUCTION = 0.10;
+    const REFRESH_EVERY_MS = 5 * 60 * 1000;
+
+    // Optional: replace with your WhatsApp number, international format, digits only.
+    const WHATSAPP_NUMBER = "";
+
+    const rateEl = document.getElementById("customerRate");
+    const statusEl = document.getElementById("status");
+    const contactEl = document.getElementById("contactLink");
+
+    if (WHATSAPP_NUMBER) {
+      contactEl.href = "https://wa.me/" + WHATSAPP_NUMBER;
+    } else {
+      contactEl.hidden = true;
+    }
+
+    function getNestedValue(obj, path) {
+      return path.reduce((value, key) => value == null ? undefined : value[key], obj);
+    }
+
+    async function updateRate() {
+      if (!CASHGO_RATE_API_URL.startsWith("https://")) {
+        statusEl.className = "status error";
+        statusEl.textContent =
+          "Automatic rate connection is not configured yet. Ask CashGo for its official rate API/feed.";
+        return;
+      }
+
+      try {
+        const response = await fetch(CASHGO_RATE_API_URL, {
+          method: "GET",
+          headers: { "Accept": "application/json" },
+          cache: "no-store"
+        });
+        if (!response.ok) throw new Error("Rate feed returned HTTP " + response.status);
+
+        const data = await response.json();
+        const actualRate = Number(getNestedValue(data, RATE_PATH));
+        if (!Number.isFinite(actualRate) || actualRate <= DEDUCTION) {
+          throw new Error("The rate field was missing or not a valid number.");
+        }
+
+        const customerRate = Math.round((actualRate - DEDUCTION) * 100) / 100;
+        rateEl.textContent = customerRate.toFixed(2);
+        statusEl.className = "status ok";
+        statusEl.textContent = "Rate updated: " + new Date().toLocaleString();
+      } catch (error) {
+        statusEl.className = "status error";
+        statusEl.textContent =
+          "Could not retrieve the CashGo rate. The displayed rate is not current. Please check the official feed connection.";
+        console.error("CashGo rate update failed:", error);
+      }
+    }
+
+    updateRate();
+    setInterval(updateRate, REFRESH_EVERY_MS);
+  </script>
+</body>
+</html>
